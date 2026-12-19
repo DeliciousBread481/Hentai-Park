@@ -2,7 +2,7 @@ name: Build Android APK
   
 on:  
   push:  
-    branches: [main,release-0.15.6]  
+    branches: [release-0.15.6]  
   workflow_dispatch:  
   
 jobs:  
@@ -18,86 +18,32 @@ jobs:
           distribution: temurin  
           java-version: 17  
   
-      - name: Install Android SDK components  
-        run: |  
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"  
-          yes | "$SDKMANAGER" --licenses > /dev/null  
-          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools" "ndk;28.2.13676358"  
-  
-      - name: Set up Gradle  
-        uses: gradle/actions/setup-gradle@v4  
+      - name: Set up Flutter  
+        uses: subosito/flutter-action@v2  
         with:  
-          gradle-version: "9.3.1"  
+          channel: stable  
+          cache: true  
   
-      - name: Set up Rust  
-        uses: dtolnay/rust-toolchain@stable  
-        with:  
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android  
-  
-      - name: Cache cargo and rust target  
-        uses: actions/cache@v4  
-        with:  
-          path: |  
-            ~/.cargo/registry  
-            ~/.cargo/git  
-            ~/.cargo/bin  
-            build/rust  
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}  
-          restore-keys: |  
-            ${{ runner.os }}-cargo-  
-  
-      - name: Set up Python  
-        uses: actions/setup-python@v5  
-        with:  
-          python-version: "3.x"  
-  
-      - name: Set up pnpm  
-        uses: pnpm/action-setup@v4  
-        with:  
-          version: 10.33.2  
-  
-      - name: Set up Node.js  
-        uses: actions/setup-node@v4  
-        with:  
-          node-version: 24  
-          cache: pnpm  
-          cache-dependency-path: clients/web/pnpm-lock.yaml  
-  
-      - name: Install web dependencies  
-        run: pnpm install --frozen-lockfile  
-        working-directory: clients/web  
-  
-      - name: Build release APK  
-        run: gradle -p clients/android :app:assembleRelease -PparkAbis=arm64-v8a  
+      - name: Pub get  
+        run: flutter pub get  
+ 
   
       - name: Decode keystore  
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"  
-        
-      - name: Check secrets  
-        run: |  
-          echo "ks_pass_len=${#KEYSTORE_PASSWORD}"  
-          echo "key_pass_len=${#KEY_PASSWORD}"  
-          echo "alias_len=${#KEY_ALIAS}"  
-          echo "alias=[$KEY_ALIAS]"  
-          keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass:env KEYSTORE_PASSWORD  
-        env:  
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}  
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}  
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
   
-      - name: Sign APK  
+      - name: Write key.properties  
         env:  
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}  
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}  
           KS_ALIAS: ${{ secrets.KEY_ALIAS }}  
         run: |  
-          mapfile -t apks < <(find clients/android/app/build/outputs/apk -name '*-unsigned.apk')  
-          for apk in "${apks[@]}"; do  
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --ks-key-alias "$KS_ALIAS" --out "${apk%-unsigned.apk}-signed.apk" "$apk"  
-          done  
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.keystore" "$KS_PASS" "$KS_ALIAS" "$KEY_PASS" > android/key.properties  
+  
+      - name: Build release APK  
+        run: flutter build apk --release --split-per-abi --android-skip-build-dependency-validation  
   
       - name: Upload APK  
         uses: actions/upload-artifact@v4  
         with:  
-          name: hentai-park-apk  
-          path: clients/android/app/build/outputs/apk/**/*-signed.apk  
+          name: hentai-park-0.15.6-apk  
+          path: build/app/outputs/**/*.apk  
