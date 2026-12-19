@@ -378,11 +378,14 @@ Park.register({
     const wanted = Number(this.config.quality) || 1080;
     const master = this.packedMedia(html).map(payload =>
       (payload.match(/https:\/\/[^'"\s;]+\/playlist\.m3u8(?:\?[^'"\s;]*)?/) || [])[0]).find(Boolean);
-    if (master) return [{url: master, quality: wanted, label: `${wanted}P`, format: 'hls', preferred: true}];
+    if (master) return [{url: master, quality: wanted, label: `${wanted}P`, format: 'hls', preferred: true,
+      fallbackHosts: {'c.surrit.com': ['media-hls.growcdnssedge.com']}}];  
     const sources = this.mediaSources(html);
     if (!sources.length) throw Park.error('UNSUPPORTED', '此影片没有可用的 HLS 清晰度');
     const preferred = (sources.find(source => source.quality <= wanted) || sources[0]).quality;
-    return sources.map(source => ({...source, label: `${source.quality}P`, format: 'hls', preferred: source.quality === preferred}));
+    return sources.map(source => ({...source, label: `${source.quality}P`, format: 'hls',
+      preferred: source.quality === preferred,
+      fallbackHosts: {'c.surrit.com': ['media-hls.growcdnssedge.com']}}));  
   },
 });
 
